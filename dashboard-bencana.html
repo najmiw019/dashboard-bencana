@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"> <title>NalitaSafe - Dashboard Interaktif</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <style>
+        :root {
+            --primary: #2d4354;
+            --accent: #9e6752;  
+            --highlight: #fed7a5; 
+            --text-dark: #20212b;
+            --text-light: #73766a;
+            --risk-high: #E31A1C;
+            --risk-med: #FF8C00;
+            --risk-low: #00994d;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Plus Jakarta Sans', sans-serif; }
+        
+        body { 
+            background: linear-gradient(-45deg, #f3f4f6, #e0e7ff, #fed7a5, #dbeafe);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            color: var(--text-dark);
+            display: flex; min-height: 100vh; width: 100vw; overflow-x: hidden;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            border-radius: 24px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.07);
+        }
+
+        /* --- SIDEBAR --- */
+        .sidebar {
+            width: 260px; min-width: 260px; margin: 20px; padding: 30px;
+            height: calc(100vh - 40px); display: flex; flex-direction: column; 
+            position: fixed; z-index: 1000; transition: transform 0.3s ease;
+        }
+        
+        .logo { font-size: 24px; font-weight: 800; color: var(--primary); margin-bottom: 40px; display: flex; align-items: center; gap: 12px; }
+        .menu-link {
+            display: flex; align-items: center; gap: 15px; padding: 16px; margin-bottom: 8px;
+            color: var(--text-light); text-decoration: none; border-radius: 16px; 
+            font-weight: 600; font-size: 14px; transition: 0.3s; cursor: pointer;
+        }
+        .menu-link:hover { background: rgba(255,255,255,0.5); transform: translateX(5px); color: var(--primary); }
+        .menu-link.active { background: var(--primary); color: white; box-shadow: 0 10px 20px -5px rgba(45, 67, 84, 0.4); }
+        
+        .sidebar-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.3); z-index: 900; backdrop-filter: blur(3px);
+        }
+
+        /* --- MAIN CONTENT --- */
+        .main-content { 
+            flex: 1; margin-left: 300px; padding: 30px; 
+            display: flex; flex-direction: column; gap: 30px; 
+            padding-bottom: 80px; transition: 0.3s; width: 100%;
+        }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
+        
+        /* Tombol Menu Mobile (Default Hidden) */
+        .menu-toggle-btn {
+            display: none; font-size: 20px; color: var(--primary); background: white;
+            padding: 10px; border-radius: 12px; cursor: pointer; box-shadow: 0 5px 15px rgba(0,0,0,0.05);
+        }
+
+        .header h1 { font-size: 28px; font-weight: 800; color: var(--primary); line-height: 1.2; }
+        .header p { font-size: 14px; color: var(--text-light); margin-top: 5px; }
+        
+        .notif-btn {
+            background: white; width: 45px; height: 45px; min-width: 45px; border-radius: 14px;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.05); cursor: pointer; transition: 0.3s; position: relative;
+        }
+        .notif-badge { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; background: red; border-radius: 50%; border: 2px solid white; display: none; }
+
+        .page-section { display: none; animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1); width: 100%; }
+        .page-section.active { display: block; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- GRIDS & CARDS --- */
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .stat-card { padding: 25px; display: flex; align-items: center; gap: 20px; cursor: default; }
+        .icon-box { width: 60px; height: 60px; min-width: 60px; border-radius: 18px; display: flex; align-items: center; justify-content: center; font-size: 24px; background: white; box-shadow: 0 8px 16px rgba(0,0,0,0.05); }
+        .stat-text h3 { font-size: 32px; font-weight: 800; color: var(--primary); }
+
+        .mid-grid { display: grid; grid-template-columns: 2.2fr 1fr; gap: 25px; margin-top: 25px; margin-bottom: 25px; }
+        .card-inner { padding: 30px; position: relative; display: flex; flex-direction: column; background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(12px); border-radius: 24px; }
+        .card-stretch { height: 100%; }
+        .card-title { font-size: 18px; font-weight: 700; margin-bottom: 20px; color: var(--primary); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+
+        #map-dashboard { height: 500px; border-radius: 20px; width: 100%; z-index: 1; }
+        #map-full { height: 700px; border-radius: 20px; z-index: 1; }
+        .chart-box-md { height: 220px; width: 100%; position: relative; }
+        .chart-box-lg { height: 240px; width: 100%; position: relative; }
+
+        /* --- TABLE --- */
+        .table-container { 
+            overflow-x: auto; border-radius: 16px; background: white; padding: 5px; 
+            max-height: 500px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+        }
+        table { width: 100%; border-collapse: separate; border-spacing: 0 10px; min-width: 600px; } /* Min-width agar tabel tidak hancur di HP */
+        th { padding: 15px; text-align: left; color: var(--text-light); font-size: 12px; font-weight: 700; text-transform: uppercase; position: sticky; top: 0; background: white; z-index: 10; }
+        td { padding: 15px; background: #fafafa; border-top: 1px solid #eee; border-bottom: 1px solid #eee; font-size: 14px; font-weight: 500;}
+        td:first-child { border-top-left-radius: 10px; border-bottom-left-radius: 10px; border-left: 1px solid #eee; }
+        td:last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; border-right: 1px solid #eee; }
+        .detail-btn { color: var(--primary); cursor: pointer; transition: 0.2s; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #eee; }
+        .detail-btn:hover { background: var(--primary); color: white; }
+
+        .status-badge { padding: 6px 14px; border-radius: 30px; font-size: 11px; font-weight: 700; }
+        .status-high { background: #fee2e2; color: #ef4444; }
+        .status-med { background: #ffedd5; color: #f97316; }
+        .status-low { background: #dcfce7; color: #16a34a; }
+
+        input { padding: 12px 15px 12px 40px; border: 2px solid transparent; background: #f3f4f6; border-radius: 12px; width: 100%; max-width: 280px; font-weight: 600; color: var(--primary); }
+        input:focus { background: white; border-color: var(--primary); outline: none; }
+
+        /* MODAL */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.4); backdrop-filter: blur(5px);
+            z-index: 2000; display: none; align-items: center; justify-content: center;
+            opacity: 0; transition: opacity 0.3s ease; padding: 20px;
+        }
+        .modal-overlay.open { display: flex; opacity: 1; }
+        .modal-card {
+            background: white; width: 100%; max-width: 500px; padding: 30px; border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.2); transform: translateY(20px); transition: 0.3s;
+        }
+        .modal-overlay.open .modal-card { transform: translateY(0); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .detail-item { background: #f9fafb; padding: 15px; border-radius: 12px; text-align: center; }
+        .detail-item h4 { margin: 0; color: var(--text-light); font-size: 12px; font-weight: 600; text-transform: uppercase; }
+        .detail-item p { margin: 5px 0 0; font-size: 18px; font-weight: 800; color: var(--primary); }
+        .danger-text { color: var(--risk-high) !important; }
+
+        /* ALERT POPUP */
+        .alert-popup {
+            position: fixed; top: 20px; right: -100%; width: 90%; max-width: 400px; 
+            background: rgba(255,255,255,0.95); backdrop-filter: blur(10px);
+            padding: 20px; border-radius: 20px; 
+            box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+            border-left: 8px solid var(--risk-high); 
+            z-index: 9999; transition: 0.6s cubic-bezier(0.19, 1, 0.22, 1);
+            display: flex; gap: 15px; align-items: flex-start;
+        }
+        .alert-popup.show { right: 5%; } /* Center on mobile roughly */
+        @media(min-width: 768px) { .alert-popup.show { right: 30px; } }
+
+        .alert-icon {
+            min-width: 50px; height: 50px; background: #fee2e2; 
+            border-radius: 14px; display: flex; align-items: center; justify-content: center; 
+            color: var(--risk-high); font-size: 24px; animation: pulseRed 2s infinite;
+        }
+        @keyframes pulseRed { 0% { box-shadow: 0 0 0 0 rgba(227, 26, 28, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(227, 26, 28, 0); } 100% { box-shadow: 0 0 0 0 rgba(227, 26, 28, 0); } }
+
+        /* ================= MEDIA QUERIES (RESPONSIVE) ================= */
+        @media (max-width: 1100px) {
+            .sidebar { transform: translateX(-110%); background: rgba(255,255,255,0.95); width: 280px; }
+            .sidebar.active { transform: translateX(0); }
+            .sidebar-overlay.active { display: block; }
+            
+            .main-content { margin-left: 0; padding: 20px; width: 100%; }
+            .menu-toggle-btn { display: block; } /* Munculkan tombol menu */
+            
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .mid-grid { grid-template-columns: 1fr; }
+            
+            .logo span { display: inline; } /* Tampilkan teks logo di menu mobile */
+        }
+
+        @media (max-width: 768px) {
+            .header h1 { font-size: 20px; }
+            .stats-grid { grid-template-columns: 1fr; } /* Stack 1 kolom di HP */
+            .detail-grid { grid-template-columns: 1fr 1fr; } /* Grid detail tetap 2x2 kecil */
+            
+            .card-inner { padding: 20px; }
+            .stat-card { padding: 20px; }
+            .stat-text h3 { font-size: 24px; }
+            
+            #map-dashboard { height: 350px; }
+            #map-full { height: 500px; }
+            
+            .alert-popup { width: 90%; right: -120%; }
+            .alert-popup.show { right: 5%; }
+            
+            input { width: 100%; max-width: 100%; } /* Input search full width */
+        }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <nav class="sidebar glass" id="sidebar">
+        <div class="logo">
+            <i class="fa-solid fa-hurricane fa-lg"></i> <span>NalitaSafe</span>
+            <i class="fa-solid fa-xmark" style="margin-left:auto; cursor:pointer; display:none;" onclick="toggleSidebar()" id="closeMenuBtn"></i>
+        </div>
+        <div class="menu-list">
+            <a onclick="switchPage('dashboard')" class="menu-link active" id="nav-dashboard"><i class="fa-solid fa-chart-simple"></i> <span>Dashboard</span></a>
+            <a onclick="switchPage('peta')" class="menu-link" id="nav-peta"><i class="fa-solid fa-map-location-dot"></i> <span>Peta Risiko</span></a>
+            <a onclick="switchPage('laporan')" class="menu-link" id="nav-laporan"><i class="fa-solid fa-folder-open"></i> <span>Data Laporan</span></a>
+        </div>
+        <div style="margin-top:auto; padding:10px; background:rgba(255,255,255,0.5); border-radius:12px; display:flex; gap:10px; align-items:center;">
+            <div style="width:35px; height:35px; background:var(--accent); border-radius:50%; color:white; display:flex; justify-content:center; align-items:center; font-weight:bold;">NH</div>
+            <div style="font-size:12px; font-weight:600; color:var(--primary);">Admin Nalita<br><span style="font-weight:400; color:var(--text-light)">Online</span></div>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        <div class="header">
+            <div class="menu-toggle-btn" onclick="toggleSidebar()">
+                <i class="fa-solid fa-bars"></i>
+            </div>
+            
+            <div style="flex:1;">
+                <h1 id="header-title">Overview Dashboard</h1>
+                <p>Pemantauan risiko bencana Provinsi Jawa Barat (Data 2023).</p>
+            </div>
+            <div class="notif-btn" onclick="checkLocationAndAlert()">
+                <div class="notif-badge" id="notifBadge"></div>
+                <i class="fa-regular fa-bell" style="font-size: 20px; color: var(--primary);"></i>
+            </div>
+        </div>
+
+        <div id="page-dashboard" class="page-section active">
+            <div class="stats-grid">
+                <div class="stat-card glass">
+                    <div class="icon-box"><i class="fa-solid fa-calendar-day" style="color: var(--primary);"></i></div>
+                    <div class="stat-text"><p>Total Kejadian</p><h3>1,058</h3></div>
+                </div>
+                <div class="stat-card glass">
+                    <div class="icon-box"><i class="fa-solid fa-triangle-exclamation" style="color: var(--risk-high);"></i></div>
+                    <div class="stat-text"><p>Zona Merah</p><h3>4 Wilayah</h3></div>
+                </div>
+                <div class="stat-card glass">
+                    <div class="icon-box"><i class="fa-solid fa-house-chimney-crack" style="color: var(--risk-med);"></i></div>
+                    <div class="stat-text"><p>Rumah Rusak</p><h3>7,240+</h3></div>
+                </div>
+            </div>
+
+            <div class="mid-grid">
+                <div class="glass card-inner card-stretch">
+                    <div class="card-title">
+                        <span>Peta Sebaran</span>
+                        <button onclick="checkLocationAndAlert()" style="font-size:11px; background:var(--primary); color:white; border:none; padding:8px 15px; border-radius:20px; cursor:pointer; display:flex; align-items:center; gap:5px;">
+                            <i class="fa-solid fa-location-crosshairs"></i> Lokasi Saya
+                        </button>
+                    </div>
+                    <div id="map-dashboard"></div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:25px;">
+                    <div class="glass card-inner card-stretch" style="flex:1;">
+                        <div class="card-title">Proporsi Risiko</div>
+                        <div class="chart-box-md"><canvas id="categoryChart"></canvas></div>
+                    </div>
+                    <div class="glass card-inner card-stretch" style="flex:1;">
+                        <div class="card-title">Top 5 Wilayah</div>
+                        <div class="chart-box-md"><canvas id="top5Chart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass card-inner">
+                <div class="card-title"><span>Forecasting & Tren Bencana (Prophet)</span></div>
+                <div class="chart-box-lg"><canvas id="comboChart"></canvas></div>
+            </div>
+        </div>
+
+        <div id="page-peta" class="page-section">
+            <div class="glass card-inner">
+                <div class="card-title">
+                    <span>Peta Risiko Lengkap (Full View)</span>
+                    <button style="background:var(--primary); color:white; padding:10px 20px; border-radius:10px; font-weight:600; border:none; cursor:pointer;" onclick="resetMap()">Reset View</button>
+                </div>
+                <div id="map-full"></div>
+            </div>
+        </div>
+
+        <div id="page-laporan" class="page-section">
+            <div class="glass card-inner">
+                <div class="card-title">
+                    <span>Laporan Data Risiko</span>
+                    <div style="position:relative; width:100%; max-width:280px;">
+                        <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:15px; top:13px; color:#aaa;"></i>
+                        <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="Cari wilayah...">
+                    </div>
+                </div>
+                <div class="table-container">
+                    <table id="laporanTable">
+                        <thead><tr><th>Wilayah</th><th>Kejadian</th><th>Status</th><th>Potensi</th><th>Detail</th></tr></thead>
+                        <tbody id="tableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="modal-overlay" id="detailModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="modalCityName">Nama Kota</h2>
+                <i class="fa-solid fa-xmark close-modal" onclick="closeDetail()" style="cursor:pointer; font-size:24px;"></i>
+            </div>
+            <div class="detail-grid">
+                <div class="detail-item">
+                    <h4>Meninggal</h4>
+                    <p id="modalDie" class="danger-text">0</p>
+                </div>
+                <div class="detail-item">
+                    <h4>Luka-Luka</h4>
+                    <p id="modalHurt">0</p>
+                </div>
+                <div class="detail-item">
+                    <h4>Mengungsi</h4>
+                    <p id="modalDisplaced">0</p>
+                </div>
+                <div class="detail-item">
+                    <h4>Rumah Rusak</h4>
+                    <p id="modalDamaged">0</p>
+                </div>
+            </div>
+            <div style="margin-top:20px; padding:15px; background:#fff8e1; border-radius:12px; border-left:4px solid #ffb300; font-size:13px; color:#666;">
+                <i class="fa-solid fa-triangle-exclamation" style="color:#ffb300; margin-right:5px;"></i> Data bersumber dari rekapitulasi BPBD/DIBI Tahun 2023.
+            </div>
+        </div>
+    </div>
+
+    <div class="alert-popup" id="alertPopup">
+        <div class="alert-icon"><i class="fa-solid fa-tower-broadcast"></i></div>
+        <div>
+            <h4 style="margin:0; font-size:16px; color:var(--primary); font-weight:800;">PERINGATAN LOKASI!</h4>
+            <p id="alertMessage" style="margin:4px 0 0; font-size:13px; color:#444; line-height:1.4;">
+                Mendeteksi lokasi anda...
+            </p>
+            <div style="margin-top:8px; font-size:11px; color:#888;">Sumber: BMKG & Sensor IoT</div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        const colPrimary = '#2d4354';
+        const colHigh = '#E31A1C';
+        const colMed = '#FF8C00';
+        const colLow = '#00994d';
+
+        // --- DATA FULL 27 KOTA/KAB JABAR ---
+        const dataRisiko2023 = [
+            { name: "KAB. BOGOR", score: 262, die: 2, hurt: 16, displaced: "1,524", damaged: 3662, event: "Banjir, Longsor, Angin", lat: -6.5971, lng: 106.8060 },
+            { name: "KAB. SUKABUMI", score: 74, die: 1, hurt: 9, displaced: 180, damaged: 990, event: "Longsor, Gempa", lat: -6.9277, lng: 106.9300 },
+            { name: "KAB. CIANJUR", score: 19, die: 4, hurt: 4, displaced: 113, damaged: 334, event: "Gempa, Longsor", lat: -6.8206, lng: 107.1429 },
+            { name: "KAB. BANDUNG", score: 67, die: 0, hurt: 0, displaced: 411, damaged: 601, event: "Banjir, Angin", lat: -7.0250, lng: 107.5190 },
+            { name: "KAB. GARUT", score: 18, die: 5, hurt: 3, displaced: 0, damaged: 648, event: "Longsor, Banjir Bandang", lat: -7.2279, lng: 107.9087 },
+            { name: "KAB. TASIKMALAYA", score: 6, die: 2, hurt: 2, displaced: 20, damaged: 19, event: "Longsor", lat: -7.3506, lng: 108.1075 },
+            { name: "KAB. CIAMIS", score: 35, die: 2, hurt: 0, displaced: 41, damaged: 283, event: "Angin Kencang", lat: -7.3274, lng: 108.3542 },
+            { name: "KAB. KUNINGAN", score: 26, die: 1, hurt: 0, displaced: 0, damaged: 68, event: "Longsor", lat: -6.9760, lng: 108.4873 },
+            { name: "KAB. CIREBON", score: 31, die: 0, hurt: 0, displaced: 461, damaged: 8, event: "Banjir Rob", lat: -6.7372, lng: 108.5507 },
+            { name: "KAB. MAJALENGKA", score: 63, die: 0, hurt: 2, displaced: 0, damaged: 40, event: "Longsor, Angin", lat: -6.8373, lng: 108.2274 },
+            { name: "KAB. SUMEDANG", score: 55, die: 1, hurt: 1, displaced: 35, damaged: 155, event: "Longsor", lat: -6.8586, lng: 107.9265 },
+            { name: "KAB. INDRAMAYU", score: 22, die: 0, hurt: 0, displaced: 800, damaged: 5, event: "Banjir Rob", lat: -6.3276, lng: 108.3228 },
+            { name: "KAB. SUBANG", score: 45, die: 1, hurt: 0, displaced: 120, damaged: 80, event: "Banjir", lat: -6.5619, lng: 107.7570 },
+            { name: "KAB. PURWAKARTA", score: 28, die: 0, hurt: 0, displaced: 0, damaged: 25, event: "Angin Kencang", lat: -6.5561, lng: 107.4421 },
+            { name: "KAB. KARAWANG", score: 38, die: 0, hurt: 0, displaced: 550, damaged: 12, event: "Banjir", lat: -6.3012, lng: 107.2922 },
+            { name: "KAB. BEKASI", score: 52, die: 1, hurt: 0, displaced: "2,100", damaged: 10, event: "Banjir", lat: -6.2383, lng: 107.1494 },
+            { name: "KAB. BANDUNG BARAT", score: 48, die: 1, hurt: 3, displaced: 90, damaged: 140, event: "Longsor", lat: -6.8436, lng: 107.5028 },
+            { name: "KAB. PANGANDARAN", score: 12, die: 0, hurt: 0, displaced: 0, damaged: 5, event: "Gempa", lat: -7.7013, lng: 108.4952 },
+            { name: "KOTA BOGOR", score: 71, die: 0, hurt: 2, displaced: 15, damaged: 88, event: "Cuaca Ekstrem", lat: -6.5944, lng: 106.7892 },
+            { name: "KOTA SUKABUMI", score: 19, die: 0, hurt: 0, displaced: 5, damaged: 20, event: "Angin Kencang", lat: -6.9167, lng: 106.9167 },
+            { name: "KOTA BANDUNG", score: 15, die: 0, hurt: 0, displaced: 0, damaged: 12, event: "Banjir Cileuncang", lat: -6.9147, lng: 107.6098 },
+            { name: "KOTA CIREBON", score: 8, die: 0, hurt: 0, displaced: 0, damaged: 2, event: "Genangan", lat: -6.7320, lng: 108.5523 },
+            { name: "KOTA BEKASI", score: 24, die: 0, hurt: 0, displaced: 300, damaged: 0, event: "Banjir", lat: -6.2349, lng: 106.9924 },
+            { name: "KOTA DEPOK", score: 36, die: 0, hurt: 5, displaced: 0, damaged: 45, event: "Angin Kencang", lat: -6.4025, lng: 106.7942 },
+            { name: "KOTA CIMAHI", score: 9, die: 0, hurt: 0, displaced: 0, damaged: 4, event: "Genangan", lat: -6.8735, lng: 107.5422 },
+            { name: "KOTA TASIKMALAYA", score: 5, die: 0, hurt: 0, displaced: 0, damaged: 1, event: "N/A", lat: -7.3274, lng: 108.2207 },
+            { name: "KOTA BANJAR", score: 4, die: 0, hurt: 0, displaced: 0, damaged: 0, event: "N/A", lat: -7.3685, lng: 108.5309 }
+        ];
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.querySelector('.sidebar-overlay');
+            const closeBtn = document.getElementById('closeMenuBtn');
+            
+            sidebar.classList.toggle('active');
+            overlay.classList.toggle('active');
+            
+            // Tampilkan tombol X hanya jika sidebar aktif di mobile
+            if(window.innerWidth <= 1100) {
+                closeBtn.style.display = sidebar.classList.contains('active') ? 'block' : 'none';
+            }
+        }
+
+        // --- FUNGSI MODAL DETAIL ---
+        function openDetail(index) {
+            const data = dataRisiko2023[index];
+            document.getElementById('modalCityName').innerText = data.name;
+            document.getElementById('modalDie').innerText = data.die;
+            document.getElementById('modalHurt').innerText = data.hurt;
+            document.getElementById('modalDisplaced').innerText = data.displaced;
+            document.getElementById('modalDamaged').innerText = data.damaged;
+            document.getElementById('detailModal').classList.add('open');
+        }
+
+        function closeDetail() {
+            document.getElementById('detailModal').classList.remove('open');
+        }
+
+        // --- GEO LOCATION ---
+        function checkLocationAndAlert() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(showPositionRisk, showError);
+            } else {
+                alert("Browser tidak support Geolocation.");
+            }
+        }
+
+        function showPositionRisk(position) {
+            const userLat = position.coords.latitude;
+            const userLng = position.coords.longitude;
+            let closestCity = null;
+            let minDistance = Infinity;
+            dataRisiko2023.forEach(city => {
+                const dist = Math.sqrt(Math.pow(city.lat - userLat, 2) + Math.pow(city.lng - userLng, 2));
+                if (dist < minDistance) { minDistance = dist; closestCity = city; }
+            });
+
+            if (closestCity) {
+                const msg = `Lokasi Anda: <b>${closestCity.name}</b>.<br>Risiko Dominan: <span style="color:#E31A1C; font-weight:bold;">${closestCity.event}</span>`;
+                showAlert(msg);
+                mapDash.flyTo([userLat, userLng], 12);
+                L.marker([userLat, userLng]).addTo(mapDash).bindPopup("Lokasi Anda").openPopup();
+            }
+        }
+
+        function showError() { showAlert("Akses lokasi ditolak.<br>Menampilkan data default Jawa Barat."); }
+
+        function showAlert(htmlMessage) {
+            const popup = document.getElementById('alertPopup');
+            document.getElementById('alertMessage').innerHTML = htmlMessage;
+            popup.classList.add('show');
+            document.getElementById('notifBadge').style.display = 'block';
+            setTimeout(() => { popup.classList.remove('show'); }, 6000);
+        }
+        setTimeout(() => { checkLocationAndAlert(); }, 2000);
+
+        function getStatus(score) {
+            if (score >= 100) return { label: 'Tinggi', class: 'status-high', color: colHigh };
+            if (score >= 30) return { label: 'Sedang', class: 'status-med', color: colMed };
+            return { label: 'Rendah', class: 'status-low', color: colLow };
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = "";
+            data.forEach((item) => {
+                const status = getStatus(item.score);
+                const originalIndex = dataRisiko2023.indexOf(item);
+                const row = `
+                    <tr>
+                        <td><b>${item.name}</b></td>
+                        <td>${item.score}</td>
+                        <td><span class="status-badge ${status.class}">${status.label}</span></td>
+                        <td>${item.event}</td>
+                        <td style="text-align:center;">
+                            <div class="detail-btn" onclick="openDetail(${originalIndex})">
+                                <i class="fa-solid fa-eye"></i>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                tbody.innerHTML += row;
+            });
+        }
+        renderTable(dataRisiko2023);
+        
+        function filterTable() {
+            const input = document.getElementById('searchInput').value.toUpperCase();
+            const filtered = dataRisiko2023.filter(i => i.name.includes(input) || getStatus(i.score).label.toUpperCase().includes(input));
+            renderTable(filtered);
+        }
+
+        const mapDash = L.map('map-dashboard').setView([-6.92, 107.60], 9);
+        const mapFull = L.map('map-full').setView([-6.92, 107.60], 9);
+        [mapDash, mapFull].forEach(m => L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: 'OSM' }).addTo(m));
+
+        dataRisiko2023.forEach(city => {
+            const st = getStatus(city.score);
+            const radius = Math.min(Math.max(city.score / 5, 5), 25);
+            const marker = L.circleMarker([city.lat, city.lng], { radius: radius, color: st.color, fillColor: st.color, fillOpacity: 0.7 });
+            marker.addTo(mapDash).bindPopup(`<b>${city.name}</b><br>Kejadian: ${city.score}`);
+            marker.addTo(mapFull).bindPopup(`<div style="text-align:center"><h3>${city.name}</h3>Kejadian: ${city.score}<br>Status: ${st.label}</div>`);
+        });
+        function resetMap() { mapFull.setView([-6.92, 107.60], 9); }
+
+        function switchPage(pageName) {
+            // Tutup sidebar jika di mobile setelah klik menu
+            if(window.innerWidth <= 1100) { toggleSidebar(); }
+            
+            document.querySelectorAll('.menu-link').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
+            document.getElementById('nav-' + pageName).classList.add('active');
+            document.getElementById('page-' + pageName).classList.add('active');
+            document.getElementById('header-title').innerText = {'dashboard': 'Overview Dashboard', 'peta': 'Geospatial Risk Map', 'laporan': 'Database & Reports'}[pageName];
+            if(pageName === 'dashboard') setTimeout(() => mapDash.invalidateSize(), 200);
+            if(pageName === 'peta') setTimeout(() => mapFull.invalidateSize(), 200);
+        }
+
+        Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+        Chart.defaults.color = '#73766a';
+
+        let countHigh = 0, countMed = 0, countLow = 0;
+        dataRisiko2023.forEach(c => {
+            const s = getStatus(c.score).label;
+            if(s==='Tinggi') countHigh++;
+            else if(s==='Sedang') countMed++;
+            else countLow++;
+        });
+
+        new Chart(document.getElementById('categoryChart'), {
+            type: 'doughnut',
+            data: { labels: ['Tinggi', 'Sedang', 'Rendah'], datasets: [{ data: [countHigh, countMed, countLow], backgroundColor: [colHigh, colMed, colLow], borderWidth: 0, hoverOffset: 10 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 20 } } }, cutout: '75%' }
+        });
+
+        new Chart(document.getElementById('top5Chart'), {
+            type: 'bar',
+            data: { 
+                labels: ['Bogor', 'Sukabumi', 'Bandung', 'Karawang', 'Ciamis'], 
+                datasets: [{ data: [1053, 821, 592, 500, 391], backgroundColor: [colHigh, colHigh, colMed, colMed, colMed], borderRadius: 8, barThickness: 25 }] 
+            },
+            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { grid: { display: false } } } }
+        });
+
+        new Chart(document.getElementById('comboChart'), {
+            data: {
+                labels: ['2021', '2022', '2023', '2024 (Prediksi)'],
+                datasets: [
+                    { type: 'line', label: 'Tren', data: [1160, 950, 1058, 980], borderColor: colMed, borderWidth: 4, tension: 0.4, pointRadius: 6, pointBackgroundColor: 'white', pointBorderWidth: 3 },
+                    { type: 'bar', label: 'Kejadian', data: [1160, 950, 1058, 980], backgroundColor: [colPrimary, colPrimary, colPrimary, '#E31A1C'], borderRadius: 10, barThickness: 50 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { borderDash: [5,5], color: '#eee' } }, x: { grid: { display: false } } } }
+        });
+    </script>
+</body>
+</html>
